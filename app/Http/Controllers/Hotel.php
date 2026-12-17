@@ -57,7 +57,7 @@ class Hotel
                 $user->locked_until = null;
             }
             if (!Hash::check($password,$user->password)) {
-                $user->failed_attempts++;
+                $user->failed_attempts = (int) $user->failed_attempts + 1;
                 if ($user->failed_attempts >= 5) $user->locked_until = now()->addMinutes(5);
                 $user->save();
                 return $user->locked_until ? false : null;

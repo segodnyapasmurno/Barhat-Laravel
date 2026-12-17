@@ -54,6 +54,9 @@
 </div>
 <p><a href="/privacy">Политика обработки персональных данных ↗</a></p>
 <small>Отель Бархат©. Все на собственность принадлежат Ризвану.</small></div></footer>
+<button id="quickCall" aria-label="Заказать обратный звонок" title="Заказать обратный звонок">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4c0 2-2 2-3 2C10 20 4 14 3 6c0-2 1-3 2-3Z"/></svg>
+</button>
 <button id="toTop" type="button" aria-label="Наверх" title="Наверх" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>
 </button>
