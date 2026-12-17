@@ -13,7 +13,7 @@ async function api(url,data){
  if(result.token)token.content=result.token
  if(r.status===419)throw Error('Сеанс истёк. Обновите страницу.')
  if(r.status===429)throw Error('Слишком много попыток. Попробуйте позже.')
- if(result.errors)throw Error('Проверьте заполнение полей и даты.')
+ if(result.errors)throw Error(Object.values(result.errors)[0][0])
  if(!r.ok)throw Error(result.message||'Ошибка сервера')
  return result
 }
@@ -22,20 +22,21 @@ function message(e){$('notice').textContent=e.message;go('notice')}
 function params(){return {arrival:$('arrival').value,departure:$('departure').value,guests:Number($('guests').value)}}
 const details=["", "18 м² · Двуспальная кровать", "26 м² · Кровать king-size", "42 м² · Спальня и гостиная", "14 м² · Односпальная кровать", "17 м² · Рабочий стол", "32 м² · Три отдельные кровати"]
 function showRooms(rooms){
- $('list').innerHTML=rooms.map(r=>`<div class="col-sm-4"><article><div role="img" aria-label="Номер ${r.title}" class="roomphoto r${r.id}"></div><div class="info"><h3>${r.title}</h3><p>${details[r.id]} · ${r.capacity===1?'1 гость':r.capacity+' гостя'}</p><div class="price"><div><b>${money(r.price)}</b> <small>/ ночь</small></div><button class="solid" data-room="${r.id}">Выбрать</button></div></div></article></div>`).join('')
+ $('list').innerHTML=rooms.map(r=>`<div class="col-sm-4"><article><div role="img" aria-label="Номер ${r.title}" class="roomphoto r${r.id}"></div><div class="info"><h3>${r.title}</h3><p>${details[r.id]} · ${r.capacity===1?'1 гость':r.capacity+' гостя'}</p><a class="more" href="/rooms/${r.id}?${new URLSearchParams(params())}">Подробнее →</a><div class="price"><div><b>${money(r.price)}</b> <small>/ ночь</small></div><button class="solid" data-room="${r.id}">Выбрать</button></div></div></article></div>`).join('')
 }
 function table(headers,rows){
  return rows.length?'<div class="table-responsive"><table class="table"><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>Пока нет записей.</p>'
 }
 function reservations(rows,admin=false){
  return table(['Бронь',...(admin?['Клиент']:[]),'Проживание','Сумма','Статус','Действия'],rows.map(b=>[
-  '№'+b.id+' · '+b.title,...(admin?[esc(b.name)+'<br>'+esc(b.email)]:[]),date(b.arrival)+' — '+date(b.departure)+'<br>Гостей: '+b.guests,money(b.total),
+  '№'+b.id+' · '+b.title,...(admin?[esc(b.name)+'<br>'+esc(b.email)+'<br>'+esc(b.phone||'')]:[]),date(b.arrival)+' — '+date(b.departure)+'<br>Гостей: '+b.guests+b.extras.map(x=>'<br>'+esc(x.title)+' · '+money(x.price)).join(''),money(b.total),
   b.status+'<details><summary>История</summary>'+b.history.map(h=>h.at+' · '+h.status).join('<br>')+'</details>',
   b.options.map(s=>`<button data-id="${b.id}" data-status="${s}">${({'Подтверждена':'Подтвердить','Отменена':'Отменить','Заселение':'Заселить','Завершена':'Завершить'})[s]}</button>`).join('')||'—'
  ]))
 }
 async function refresh(){
  state=await api('state')
+ showReview()
  const u=state.user,a=u?.role==='admin'
  $('arrival').min=state.today
  if(!$('arrival').value){
@@ -52,7 +53,7 @@ async function refresh(){
  $('result').textContent=''
  if(a){
   const data=await api('admin')
-  $('admin').innerHTML='<h2>Админ-панель</h2><h3>Бронирования</h3>'+reservations(data.bookings,true)+'<details><summary>Пользователи</summary>'+table(['Имя','Почта','Роль'],data.users.map(x=>[esc(x.name),esc(x.email),x.role==='admin'?'Администратор':'Клиент']))+'</details><details><summary>Журнал действий</summary>'+table(['Время (Омск)','Пользователь','Событие'],data.logs.map(x=>[x.at,esc(x.email||'Гость'),esc(x.action)]))+'</details>'
+  $('admin').innerHTML='<h2>Админ-панель</h2><h3>Бронирования</h3>'+reservations(data.bookings,true)+management(data)+'<details><summary>Пользователи</summary>'+table(['Имя','Почта','Телефон','Роль'],data.users.map(x=>[esc(x.name),esc(x.email),esc(x.phone||'—'),x.role==='admin'?'Администратор':'Клиент']))+'</details><details><summary>Журнал действий</summary>'+table(['Время (Омск)','Пользователь','IP','Событие'],data.logs.map(x=>[x.at,esc(x.email||'Гость'),esc(x.ip||'—'),esc(x.action)]))+'</details>'
  }
 }
 $('menu').onclick=()=>$('menu').setAttribute('aria-expanded',$('links').classList.toggle('open'))
@@ -83,7 +84,9 @@ $('search').onsubmit=async e=>{
 }
 $('list').onclick=async e=>{
  const id=Number(e.target.dataset.room)
- if(!id)return
+ if(id)await chooseRoom(id)
+}
+async function chooseRoom(id){
  if(state.user?.role==='admin')return go('admin')
  try{
   const room=state.rooms.find(r=>r.id===id)
@@ -95,8 +98,10 @@ $('list').onclick=async e=>{
   const p=params(),r=(await api('search',p)).find(x=>x.id===id)
   if(!r)throw Error('Номер недоступен. Измените даты или количество гостей.')
   const n=(Date.parse(p.departure)-Date.parse(p.arrival))/86400000
-  selected={...p,room:id}
-  $('summary').textContent=r.title+' · '+date(p.arrival)+' — '+date(p.departure)+' · Гостей: '+p.guests+' · Ночей: '+n+' · Итого: '+money(n*r.price)
+  selected={...p,room:id,extras:[]}
+  $('extras').innerHTML=state.extras.map(x=>'<label><input type="checkbox" value="'+x.id+'"> '+esc(x.title)+' · '+money(x.price)+'</label>').join('')
+  priceBooking()
+  $('summary').textContent=r.title+' · '+date(p.arrival)+' — '+date(p.departure)+' · Гостей: '+p.guests+' · Ночей: '+n
   $('bookError').textContent=''
   $('booking').hidden=false
   $('submitBook').textContent=state.user?'Подтвердить бронирование':'Войти для бронирования'
@@ -131,6 +136,9 @@ function openAuth(m){
  $('enter').textContent=modes[m][1]
  $('nameLine').hidden=form.elements.name.disabled=m!=='register'
  form.elements.name.required=m==='register'
+ $('registration').hidden=m!=='register'
+ for(const field of $('registration').querySelectorAll('input'))field.disabled=m!=='register'
+ form.elements.password_confirmation.value=''
  form.elements.password.value=''
  form.elements.password.autocomplete=m==='login'?'current-password':'new-password'
  $('switch').innerHTML=Object.keys(modes).filter(k=>k!==m).map(k=>'<button data-mode="'+k+'">'+modes[k][0]+'</button>').join('')
@@ -138,7 +146,7 @@ function openAuth(m){
 }
 $('switch').onclick=e=>{if(e.target.dataset.mode)openAuth(e.target.dataset.mode)}
 $('auth').onclick=async()=>{
- if(!state?.user)return openAuth('login')
+ if(!state?.user)return selected ? openAuth('login') : location.assign('/login')
  try{await api('logout',{});location.replace('/')}catch(e){message(e)}
 }
 $('close').onclick=()=>$('access').close()
@@ -158,8 +166,82 @@ form.onsubmit=async e=>{
  }catch(e){$('authError').textContent=e.message}
  finally{$('enter').disabled=false}
 }
-refresh().then(()=>{if(location.hash==='#admin'&&state.user?.role==='admin')go('admin');if(location.search==='?login=1'&&!state.user)openAuth('login')}).catch(message)
-
+function priceBooking(){
+ if(!selected)return
+ const room=state.rooms.find(r=>r.id===selected.room)
+ const nights=(Date.parse(selected.departure)-Date.parse(selected.arrival))/86400000
+ const extraCost=state.extras.filter(x=>selected.extras.includes(x.id)).reduce((sum,x)=>sum+x.price,0)
+ $('total').textContent='Итого: '+money(nights*room.price+extraCost)
+}
+$('extras').onchange=()=>{
+ selected.extras=Array.from($('extras').querySelectorAll('input:checked'),x=>Number(x.value))
+ priceBooking()
+}
+let slide=0
+function showReview(){
+ const list=state.reviews
+ $('pager').hidden=list.length<2
+ if(!list.length){$('quote').textContent='Здесь появятся первые отзывы после проживания.';return}
+ slide=(slide+list.length)%list.length
+ const item=list[slide]
+ $('quote').innerHTML='<small>'+esc(item.title)+' · '+item.rating+' из 5</small><blockquote>'+esc(item.body)+'</blockquote>'
+ $('position').textContent=(slide+1)+' / '+list.length
+}
+$('prev').onclick=()=>{slide--;showReview()}
+$('next').onclick=()=>{slide++;showReview()}
+$('callOpen').onclick=()=>{
+ $('callResult').textContent=''
+ $('callForm').hidden=false
+ $('callback').showModal()
+}
+$('callClose').onclick=()=>$('callback').close()
+$('callForm').onsubmit=async e=>{
+ e.preventDefault()
+ const form=e.target
+ const button=form.querySelector('button')
+ button.disabled=true
+ try{
+  const {id}=await api('callback',Object.fromEntries(new FormData(form)))
+  form.reset()
+  form.hidden=true
+  $('callResult').textContent='Заявка №'+id+' на обратный звонок принята.'
+ }catch(err){$('callResult').textContent=err.message}
+ finally{button.disabled=false}
+}
+function management(data){
+ const action=(item,op,label)=>'<button data-op="'+op+'" data-key="'+item.id+'">'+label+'</button>'
+ return '<h3>Обратные звонки</h3>'+table(['Дата','Имя','Телефон','Состояние'],data.callbacks.map(x=>[
+  x.requested_at,esc(x.name),'<a href="tel:'+esc(x.phone)+'">'+esc(x.phone)+'</a>',x.completed_at||action(x,'done','Обработано')
+ ]))+'<h3>Отзывы</h3>'+table(['Бронь','Оценка','Текст','Статус','Действие'],data.reviews.map(x=>[
+  x.booking_id,x.rating,esc(x.body),({pending:'На проверке',approved:'Опубликован',rejected:'Скрыт'})[x.status],
+  (x.status!=='approved'?action(x,'approved','Опубликовать'):'')+(x.status!=='rejected'?action(x,'rejected','Скрыть'):'')
+ ]))
+}
+$('admin').onclick=async e=>{
+ const {op,key}=e.target.dataset
+ if(!op)return
+ e.target.disabled=true
+ try{await api('admin/manage',{id:Number(key),action:op});await refresh()}
+ catch(err){message(err)}
+ finally{e.target.disabled=false}
+}
+async function start(){
+ await refresh()
+ const query=new URLSearchParams(location.search)
+ if(location.hash==='#admin'&&state.user?.role==='admin')go('admin')
+ if(query.has('login')&&!state.user)openAuth('login')
+ const room=state.rooms.find(x=>x.id===Number(query.get('room')))
+ if(!room)return
+ if(query.get('arrival')>=state.today&&query.get('departure')>query.get('arrival')){
+  $('arrival').value=query.get('arrival')
+  $('arrival').onchange()
+  $('departure').value=query.get('departure')
+ }
+ const guests=Number(query.get('guests'))
+ $('guests').value=[1,2,3].includes(guests)?Math.min(room.capacity,guests):room.capacity
+ await chooseRoom(room.id)
+}
+start().catch(message)
 // Кнопка возврата к шапке сайта
 const toTop = document.getElementById('toTop')
 function updateTopButton() {
