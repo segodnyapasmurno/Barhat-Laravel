@@ -40,6 +40,7 @@ services:
       - ./app/Http/Controllers:/hotel/app/Http/Controllers:ro
       - ./resources/views:/hotel/resources/views:ro
       - ./database/migrations/hotel.php:/hotel/database/migrations/2026_01_01_000000_hotel.php:ro
+      - ./database/migrations/guest.php:/hotel/database/migrations/2026_12_17_000000_guest.php:ro
       - ./assets:/hotel/public/assets:ro
       - ./start.sh:/start.sh:ro
       - ./check.php:/hotel/check.php:ro

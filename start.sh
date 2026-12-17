@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd /hotel
-for f in routes/web.php app/Http/Controllers/*.php database/migrations/*hotel.php check.php; do php -l "$f"; done
+for f in routes/web.php app/Http/Controllers/*.php database/migrations/*.php check.php; do php -l "$f"; done
 php artisan migrate --force
 php artisan view:clear
 php check.php
