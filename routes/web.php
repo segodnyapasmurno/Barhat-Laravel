@@ -7,7 +7,8 @@ Route::view('/privacy','privacy');
 Route::get('/rooms/{id}',[Hotel::class,'room'])->whereNumber('id');
 Route::post('/account/profile',[Hotel::class,'profile'])->middleware('auth');
 Route::post('/account/review',[Hotel::class,'review'])->middleware('auth');
-Route::redirect('/login', '/?login=1')->name('login');
+Route::view('/login','auth',['register'=>false])->name('login');
+Route::view('/register','auth',['register'=>true]);
 Route::get('/account', [Hotel::class,'account'])->middleware('auth');
 Route::prefix('api')->controller(Hotel::class)->group(function () {
     Route::get('state','state');
