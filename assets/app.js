@@ -189,7 +189,7 @@ function showReview(){
 }
 $('prev').onclick=()=>{slide--;showReview()}
 $('next').onclick=()=>{slide++;showReview()}
-$('callOpen').onclick=()=>{
+$('quickCall').onclick=$('callOpen').onclick=()=>{
  $('callResult').textContent=''
  $('callForm').hidden=false
  $('callback').showModal()
